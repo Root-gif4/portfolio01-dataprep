@@ -1,4 +1,7 @@
-"""画面の配色とフォント（ダッシュボード風）。ダークモードとライトモードを切り替えられる。
+"""画面の配色とフォント。ダークモードとライトモードを切り替えられる。
+
+配色の決まり：地の色 1 つ・文字の色 3 段階（TEXT・MUTED・DISABLED）・強い色 1 つ（ACCENT）。
+ACCENT は主なボタンと選んでいるメニューだけ、DANGER はエラーの数と「不一致」だけに使う。
 
 色はこのモジュールの変数（theme.BG など）を、描くときに毎回読む。
 set_mode() で変数を入れ替え、apply() で ttk のスタイルを作り直し、
@@ -13,6 +16,8 @@ from tkinter import ttk
 from typing import Callable
 
 FAMILY = "Yu Gothic UI"
+# 大きな数字は欧文の書体で（桁がそろい、読み違えにくい）
+NUM_FAMILY = "Segoe UI"
 FONT = (FAMILY, 10)
 FONT_BOLD = (FAMILY, 10, "bold")
 FONT_SMALL = (FAMILY, 9)
@@ -35,9 +40,12 @@ PALETTES: dict[str, dict[str, str]] = {
         "TEXT": "#e6e8ee",
         "MUTED": "#8b93a7",
         "DISABLED": "#555d70",
-        "SELECTED": "#2a4f86",
-        "TEAL": "#4ecdc4",
-        "BAR": "#97e3d8",
+        "SELECTED": "#24415f",
+        # 強い色は 1 つ：帳簿の青インク。主なボタン・選んでいるメニュー・進み具合だけに使う
+        "ACCENT": "#5b8ec4",
+        "ACCENT_HOVER": "#77a3d1",
+        "DANGER": "#ef7c84",     # エラーの数（0 より大きいとき）と「不一致」だけ
+        "BAR": "#6f7b90",        # グラフの棒（色で飾らず、長さで読ませる）
         "ROW_ERROR": "#4a2027",
         "ROW_WARNING": "#4a3d17",
         "ROW_OK": "#173d2c",
@@ -53,32 +61,20 @@ PALETTES: dict[str, dict[str, str]] = {
         "TEXT": "#1f2533",
         "MUTED": "#5f6b7f",
         "DISABLED": "#a6aebb",
-        "SELECTED": "#cfe3ff",
-        "TEAL": "#178f87",
-        "BAR": "#4ecdc4",
+        "SELECTED": "#d9e4f0",
+        "ACCENT": "#2f5d8a",
+        "ACCENT_HOVER": "#3d6f9f",
+        "DANGER": "#c23743",
+        "BAR": "#9aa4b4",
         "ROW_ERROR": "#fde4e6",
         "ROW_WARNING": "#fff3d6",
         "ROW_OK": "#e2f5e9",
     },
 }
 
-ACCENT = "#1f8bff"      # 選んでいるメニュー・主なボタン（どちらのモードも同じ）
-ACCENT_HOVER = "#4aa3ff"
-
-# カードのグラデーション（左 → 右）。文字は白なので、どちらのモードも同じ色
-CARD_BLUE = ("#5b6fd8", "#7b4fb0")
-CARD_PINK = ("#e97ad6", "#f2557a")
-CARD_TEAL = ("#1fa2a0", "#2f6fb5")
-CARD_GREEN = ("#2aa86a", "#1d7f8c")
-CARD_RED = ("#e2525f", "#a8366b")
-CARD_ORANGE = ("#f0a03c", "#d2573a")
-
-# グラフの色（赤 → 黄 → 緑）
-SCALE = ("#ef5b63", "#f6a04d", "#f3d34a", "#a7d65b", "#5fc777")
-
 mode = DARK
 BG = SIDEBAR = PANEL = PANEL_HOVER = HEADING = GRID = BORDER = TEXT = MUTED = DISABLED = SELECTED = ""
-TEAL = BAR = ROW_ERROR = ROW_WARNING = ROW_OK = ""
+ACCENT = ACCENT_HOVER = DANGER = BAR = ROW_ERROR = ROW_WARNING = ROW_OK = ""
 
 _listeners: list[Callable[[], None]] = []
 
@@ -103,14 +99,6 @@ def mix(c1: str, c2: str, t: float) -> str:
     a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
     b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b))
-
-
-def scale_color(t: float) -> str:
-    """0〜1 の値を 赤 → 緑 の色にする。"""
-    t = min(1.0, max(0.0, t))
-    pos = t * (len(SCALE) - 1)
-    i = min(int(pos), len(SCALE) - 2)
-    return mix(SCALE[i], SCALE[i + 1], pos - i)
 
 
 def apply(root: tk.Tk) -> ttk.Style:
@@ -142,7 +130,7 @@ def apply(root: tk.Tk) -> ttk.Style:
     style.configure("SideMuted.TLabel", background=SIDEBAR, foreground=MUTED, font=FONT_SMALL)
     style.configure("SideTitle.TLabel", background=SIDEBAR, foreground=TEXT, font=(FAMILY, 12, "bold"))
 
-    style.configure("TButton", background=PANEL, foreground=TEXT, bordercolor=BORDER, padding=(12, 6), relief="flat")
+    style.configure("TButton", background=PANEL, foreground=TEXT, bordercolor=BORDER, padding=(12, 8), relief="flat")
     style.map("TButton", background=[("disabled", BG), ("active", PANEL_HOVER)],
               foreground=[("disabled", DISABLED)], bordercolor=[("active", ACCENT)])
     style.configure("Accent.TButton", background=ACCENT, foreground="#ffffff", bordercolor=ACCENT, font=FONT_BOLD)
@@ -168,8 +156,8 @@ def apply(root: tk.Tk) -> ttk.Style:
         style.configure(f"{orient}.TScrollbar", background=BORDER, troughcolor=BG, bordercolor=BG,
                         arrowcolor=MUTED, gripcount=0)
         style.map(f"{orient}.TScrollbar", background=[("active", mix(BORDER, TEXT, 0.25))])
-    style.configure("Horizontal.TProgressbar", background=TEAL, troughcolor=PANEL, bordercolor=BORDER,
-                    lightcolor=TEAL, darkcolor=TEAL)
+    style.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=PANEL, bordercolor=BORDER,
+                    lightcolor=ACCENT, darkcolor=ACCENT)
     style.configure("TSeparator", background=BORDER)
 
     for callback in list(_listeners):

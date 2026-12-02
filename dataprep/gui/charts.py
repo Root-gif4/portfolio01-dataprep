@@ -1,4 +1,4 @@
-"""色つきカードと棒グラフ（追加のライブラリを使わず tk.Canvas で描く）。
+"""数字の枠と棒グラフ（追加のライブラリを使わず tk.Canvas で描く）。
 
 どれも大きさが変わるたびに描き直す。
 """
@@ -56,45 +56,59 @@ class _CanvasBox(tk.Canvas):
         raise NotImplementedError
 
 
-class GradientCard(_CanvasBox):
-    """角の丸いグラデーションのカード。見出し・大きな文字・項目（2列）を出す。"""
+def _round_rect(canvas: tk.Canvas, x1: float, y1: float, x2: float, y2: float, r: float, **kw) -> None:
+    """角の丸い四角（canvas には無いので、なめらかな多角形で描く）。"""
+    pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
+           x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
+    canvas.create_polygon(pts, smooth=True, **kw)
 
-    def __init__(self, master, colors: tuple[str, str], height: int = 120, radius: int = 14, **kw):
+
+class StatCard(_CanvasBox):
+    """数字の枠。小さな見出し・大きな数字・補足、または項目（2列）を出す。
+
+    色は使わず、文字の大きさと濃さで読む順を決める。tone="danger" のときだけ数字を赤にする。
+    """
+
+    def __init__(self, master, height: int = 120, radius: int = 10, **kw):
         super().__init__(master, height=height, **kw)
-        self.colors = colors
         self.radius = radius
         self.caption = ""
         self.title = ""
         self.subtitle = ""
-        self.metrics: list[tuple[str, str, str | None]] = []
-        self.f_caption = tkfont.Font(family=theme.FAMILY, size=9, weight="bold")
-        self.f_title = tkfont.Font(family=theme.FAMILY, size=16, weight="bold")
+        self.tone: str | None = None
+        self.metrics: list[tuple[str, str, bool]] = []
+        self.f_caption = tkfont.Font(family=theme.FAMILY, size=9)
+        self.f_title = tkfont.Font(family=theme.NUM_FAMILY, size=20, weight="bold")
+        self.f_title_text = tkfont.Font(family=theme.FAMILY, size=14, weight="bold")
         self.f_label = tkfont.Font(family=theme.FAMILY, size=8)
-        self.f_value = tkfont.Font(family=theme.FAMILY, size=13, weight="bold")
+        self.f_value = tkfont.Font(family=theme.NUM_FAMILY, size=12, weight="bold")
         self.f_sub = tkfont.Font(family=theme.FAMILY, size=9)
 
     def set(self, caption: str = "", title: str = "", subtitle: str = "",
-            metrics: Sequence[tuple[str, str, str | None]] = (), colors: tuple[str, str] | None = None) -> None:
-        """metrics は (見出し, 値, 値の色 or None) の並び。2列で並べる。"""
-        self.caption, self.title, self.subtitle = caption, title, subtitle
+            metrics: Sequence[tuple[str, str, bool]] = (), tone: str | None = None) -> None:
+        """metrics は (見出し, 値, 強調するか) の並び。2列で並べる。"""
+        self.caption, self.title, self.subtitle, self.tone = caption, title, subtitle, tone
         self.metrics = list(metrics)
-        if colors:
-            self.colors = colors
         self.redraw()
+
+    def _title_font(self) -> tkfont.Font:
+        # 数字なら欧文の書体、商品名などの文字なら日本語の書体
+        plain = self.title.replace(",", "").replace(".", "").replace("%", "").replace("—", "")
+        return self.f_title if plain.isdigit() or self.title == "—" else self.f_title_text
 
     def _needed_height(self) -> int:
         """中身が入る高さ（フォントの大きさから計算する。画面の拡大率が違っても重ならないように）。"""
-        ls = lambda f: f.metrics("linespace")
+        ls = lambda f: f.metrics("linespace")  # noqa: E731
         h = 16
         if self.caption:
             h += ls(self.f_caption) + 4
         if self.title:
-            h += ls(self.f_title) + 2
+            h += ls(self._title_font()) + 4
         if self.subtitle:
-            h += ls(self.f_sub) + 2
+            h += ls(self.f_sub)
         rows = (len(self.metrics) + 1) // 2
         if rows:
-            h += 8 + rows * (ls(self.f_label) + ls(self.f_value) + 4) + (rows - 1) * 14
+            h += 12 + rows * (ls(self.f_label) + ls(self.f_value) + 4) + (rows - 1) * 12
         return h + 16
 
     def redraw(self) -> None:
@@ -102,39 +116,35 @@ class GradientCard(_CanvasBox):
         if int(self.cget("height")) != needed:
             self.configure(height=needed)  # 大きさが変わると <Configure> でもう一度呼ばれる
         self.delete("all")
-        w, h, r = self.winfo_width(), self.winfo_height(), self.radius
+        w, h = self.winfo_width(), self.winfo_height()
         if w < 20 or h < 20:
             return
-        c1, c2 = self.colors
-        for x in range(w):
-            # 角を丸くするため、端の近くは上下を少し縮めて線を引く
-            dx = min(x, w - 1 - x)
-            inset = r - math.sqrt(max(0.0, r * r - (r - dx) ** 2)) if dx < r else 0
-            self.create_line(x, inset, x, h - inset, fill=theme.mix(c1, c2, x / max(1, w - 1)))
+        _round_rect(self, 1, 1, w - 2, h - 2, self.radius, fill=theme.PANEL, outline=theme.BORDER)
         pad = 20
         inner = w - pad * 2
         y = 16
-        for text, font, color, gap in ((self.caption, self.f_caption, "#ffffff", 4),
-                                       (self.title, self.f_title, "#ffffff", 2),
-                                       (self.subtitle, self.f_sub, "#f1f1f7", 2)):
+        title_color = theme.DANGER if self.tone == "danger" else theme.TEXT
+        for text, font, color, gap in ((self.caption, self.f_caption, theme.MUTED, 4),
+                                       (self.title, self._title_font(), title_color, 4),
+                                       (self.subtitle, self.f_sub, theme.MUTED, 0)):
             if text:
                 self.create_text(pad, y, text=_fit(text, font, inner), anchor="nw", fill=color, font=font)
                 y += font.metrics("linespace") + gap
         if not self.metrics:
             return
-        y += 8
+        y += 12
         col_w = inner / 2
         row_h = self.f_label.metrics("linespace") + self.f_value.metrics("linespace") + 4
-        for i, (label, value, color) in enumerate(self.metrics):
+        for i, (label, value, strong) in enumerate(self.metrics):
             row, col = divmod(i, 2)
             if col == 0 and row > 0:
-                y += row_h + 14
-                self.create_line(pad, y - 8, w - pad, y - 8, fill=theme.mix(c1, "#ffffff", 0.35))
+                y += row_h + 12
             x = pad + col * col_w
-            self.create_text(x, y, text=label, anchor="nw", fill="#f1f1f7", font=self.f_label)
-            self.create_text(x, y + self.f_label.metrics("linespace") + 2,
+            self.create_text(x, y, text=label, anchor="nw", fill=theme.MUTED, font=self.f_label)
+            self.create_text(x, y + self.f_label.metrics("linespace") + 4,
                              text=_fit(value, self.f_value, int(col_w) - 8), anchor="nw",
-                             fill=color or "#ffffff", font=self.f_value)
+                             fill=theme.TEXT if strong else theme.MUTED, font=self.f_value)
+
 
 class BarChart(_CanvasBox):
     """縦の棒グラフ。棒の上に値、下に項目名（長いときは斜め）。"""
@@ -192,9 +202,9 @@ class BarChart(_CanvasBox):
         for t in ticks:
             y = y_of(t)
             self.create_line(left, y, right, y, fill=theme.GRID)
-            self.create_text(left - 8, y, text=fmt_number(t), anchor="e", fill=theme.TEAL, font=self.f_axis)
+            self.create_text(left - 8, y, text=fmt_number(t), anchor="e", fill=theme.MUTED, font=self.f_axis)
         if self.y_label:
-            self.create_text(6 + self.f_axis.metrics("linespace") / 2, (top + bottom) / 2, text=self.y_label, angle=90, fill=theme.TEAL, font=self.f_axis)
+            self.create_text(6 + self.f_axis.metrics("linespace") / 2, (top + bottom) / 2, text=self.y_label, angle=90, fill=theme.MUTED, font=self.f_axis)
         slot = (right - left) / n
         bar_w = max(6, min(90, slot * 0.78))
         zero = y_of(0)
@@ -214,23 +224,22 @@ class BarChart(_CanvasBox):
 
 
 class HBarChart(_CanvasBox):
-    """横の棒グラフ。値の大きさで 赤 → 緑 に色を変える（reverse で逆）。"""
+    """横の棒グラフ。棒は同じ色。fixed_colors で、目立たせたい項目だけ色を変えられる。"""
 
     def __init__(self, master, height: int = 340, **kw):
         super().__init__(master, height=height, **kw)
         self.title = ""
         self.data: list[tuple[str, Number]] = []
-        self.reverse = False
         self.fixed: dict[str, str] = {}
         self.empty = "表示するデータがありません。"
         self.f_title = tkfont.Font(family=theme.FAMILY, size=12, weight="bold")
         self.f_axis = tkfont.Font(family=theme.FAMILY, size=9)
         self.f_value = tkfont.Font(family=theme.FAMILY, size=9, weight="bold")
 
-    def set(self, title: str, data: Sequence[tuple[str, Number]], reverse: bool = False,
+    def set(self, title: str, data: Sequence[tuple[str, Number]],
             fixed_colors: dict[str, str] | None = None, empty: str | None = None) -> None:
-        """reverse=True なら大きいほど赤（エラー件数など）。fixed_colors で項目ごとの色を決められる。"""
-        self.title, self.data, self.reverse = title, list(data), reverse
+        """fixed_colors で項目ごとの色を決められる（決めない項目は theme.BAR）。"""
+        self.title, self.data = title, list(data)
         self.fixed = fixed_colors or {}
         if empty:
             self.empty = empty
@@ -256,7 +265,7 @@ class HBarChart(_CanvasBox):
         for i, (label, v) in enumerate(zip(labels, values)):
             cy = top + row_h * (i + 0.5)
             t = v / vmax
-            color = self.fixed.get(label) or theme.scale_color(1 - t if self.reverse else t)
+            color = self.fixed.get(label) or theme.BAR
             x2 = left + (right - left) * t
             self.create_text(left - 8, cy, text=_fit(label, self.f_axis, label_w - 4), anchor="e",
                              fill=theme.TEXT, font=self.f_axis)

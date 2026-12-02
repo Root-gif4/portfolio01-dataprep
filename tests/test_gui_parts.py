@@ -32,12 +32,16 @@ def test_palettes_have_same_keys():
     assert set(theme.PALETTES[theme.DARK]) == set(theme.PALETTES[theme.LIGHT])
 
 
-def test_mix_and_scale_color():
+def test_mix():
     assert theme.mix("#000000", "#ffffff", 0) == "#000000"
     assert theme.mix("#000000", "#ffffff", 1) == "#ffffff"
-    assert theme.scale_color(0) == theme.SCALE[0]
-    assert theme.scale_color(1) == theme.SCALE[-1]
-    assert theme.scale_color(-5) == theme.SCALE[0]  # 範囲外は端の色
+
+
+def test_one_accent_color_per_mode():
+    # 強い色は 1 つだけ（モードごとに明るさだけ変える）。グラデーション用の色は持たない
+    for palette in theme.PALETTES.values():
+        assert {"ACCENT", "DANGER", "BAR"} <= set(palette)
+    assert not any(name.startswith("CARD_") for name in dir(theme))
 
 
 def test_settings_round_trip(tmp_path):
