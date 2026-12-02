@@ -103,12 +103,12 @@ class LabeledPath(ttk.Frame):
 
 
 class NavButton(tk.Label):
-    """左のメニューのボタン。選んでいるものは青く塗る。"""
+    """左のメニューのボタン。選んでいるものだけ強い色で塗る（ほかは枠も付けない）。"""
 
-    def __init__(self, master, text: str, command, icon: str = "›"):
-        super().__init__(master, text=f"{icon}   {text}", anchor="w", padx=16, pady=9, cursor="hand2",
+    def __init__(self, master, text: str, command):
+        super().__init__(master, text=text, anchor="w", padx=16, pady=8, cursor="hand2",
                          font=theme.FONT, background=theme.SIDEBAR, foreground=theme.TEXT,
-                         highlightthickness=1, highlightbackground=theme.BORDER, highlightcolor=theme.BORDER)
+                         highlightthickness=0)
         self.command = command
         self.active = False
         self.bind("<Button-1>", lambda e: self.command())
@@ -122,11 +122,10 @@ class NavButton(tk.Label):
 
     def _paint(self, hover: bool = False) -> None:
         if self.active:
-            self.configure(background=theme.ACCENT, foreground="#ffffff", font=theme.FONT_BOLD,
-                           highlightbackground=theme.ACCENT)
+            self.configure(background=theme.ACCENT, foreground="#ffffff", font=theme.FONT_BOLD)
         else:
             self.configure(background=theme.PANEL_HOVER if hover else theme.SIDEBAR, foreground=theme.TEXT,
-                           font=theme.FONT, highlightbackground=theme.BORDER)
+                           font=theme.FONT)
 
 
 class ScrollableFrame(ttk.Frame):

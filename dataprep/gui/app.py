@@ -25,7 +25,7 @@ from ..pipeline import ProcessingError, RunOptions, RunResult, run
 from ..reconcile import MATCH, MISMATCH, RESULT_COL
 from ..validation import ERROR, WARNING
 from . import theme
-from .charts import BarChart, GradientCard, HBarChart, fmt_number
+from .charts import BarChart, HBarChart, StatCard, fmt_number
 from .widgets import DataTable, LabeledPath, NavButton, ScrollableFrame
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -36,15 +36,27 @@ DASH = "—"
 
 # (ページの名前, メニューの文字, メニューの記号)
 PAGES = [
-    ("dashboard", "ダッシュボード", "▦"),
-    ("files", "ファイルと実行", "▶"),
-    ("data", "データ", "›"),
-    ("issues", "エラー一覧", "›"),
-    ("duplicates", "重複", "›"),
-    ("reconcile", "照合", "›"),
-    ("aggregate", "集計", "›"),
-    ("history", "処理履歴", "›"),
+    ("dashboard", "ダッシュボード"),
+    ("files", "ファイルと実行"),
+    ("data", "データ"),
+    ("issues", "エラー一覧"),
+    ("duplicates", "重複"),
+    ("reconcile", "照合"),
+    ("aggregate", "集計"),
+    ("history", "処理履歴"),
 ]
+
+# 業務アプリの型：ページ名の下に「何をする画面か」を一文で出す
+PAGE_DESC = {
+    "dashboard": "処理した結果のまとめです。エラーの数と、いちばん多い・少ない項目を先に並べています。",
+    "files": "処理する CSV と設定ファイルを選び、「処理を実行」を押します。",
+    "data": "選んだ CSV の中身です（処理の前に確かめられます）。",
+    "issues": "直す必要がある行の一覧です。重要度・チェック・文字で絞り込めます。",
+    "duplicates": "注文番号などのキー（なければ行全体）が同じ行です。最初の行を残し、2 件目以降をエラーにしています。",
+    "reconcile": "2 つの CSV を突き合わせた結果です。「不一致」と片方にしかない行を確かめます。",
+    "aggregate": "エラーのない行だけを集計した表です。",
+    "history": "これまでの処理の記録です。どのファイルを・いつ・どの設定で処理したかが残ります。",
+}
 
 
 def load_settings(home: Path) -> dict:
@@ -101,10 +113,10 @@ class App(ttk.Frame):
         self.rowconfigure(0, weight=1)
         self._build_sidebar()
 
-        main = ttk.Frame(self, padding=(28, 18, 28, 14))
+        main = ttk.Frame(self, padding=(32, 24, 32, 16))
         main.grid(row=0, column=1, sticky="nsew")
         main.columnconfigure(0, weight=1)
-        main.rowconfigure(2, weight=1)
+        main.rowconfigure(3, weight=1)
 
         top = ttk.Frame(main)
         top.grid(row=0, column=0, sticky="ew")
@@ -118,10 +130,12 @@ class App(ttk.Frame):
         self.progress = ttk.Progressbar(top, mode="determinate", maximum=100, length=160)
         self.progress.pack(side="right", padx=12)
 
-        ttk.Label(main, textvariable=self.status_var, style="Muted.TLabel").grid(row=1, column=0, sticky="w", pady=(4, 12))
+        self.page_desc = tk.StringVar()
+        ttk.Label(main, textvariable=self.page_desc, style="Muted.TLabel").grid(row=1, column=0, sticky="w", pady=(4, 0))
+        ttk.Label(main, textvariable=self.status_var, style="Muted.TLabel").grid(row=2, column=0, sticky="w", pady=(4, 16))
 
         container = ttk.Frame(main)
-        container.grid(row=2, column=0, sticky="nsew")
+        container.grid(row=3, column=0, sticky="nsew")
         container.columnconfigure(0, weight=1)
         container.rowconfigure(0, weight=1)
         builders = {
@@ -129,40 +143,40 @@ class App(ttk.Frame):
             "issues": self._build_issues, "duplicates": self._build_duplicates, "reconcile": self._build_reconcile,
             "aggregate": self._build_aggregate, "history": self._build_history,
         }
-        for name, _, _ in PAGES:
+        for name, _ in PAGES:
             page = ttk.Frame(container)
             page.grid(row=0, column=0, sticky="nsew")
             builders[name](page)
             self.pages[name] = page
 
     def _build_sidebar(self) -> None:
-        side = ttk.Frame(self, style="Side.TFrame", padding=(20, 26, 20, 18), width=250)
+        side = ttk.Frame(self, style="Side.TFrame", padding=(16, 24, 16, 16), width=240)
         side.grid(row=0, column=0, sticky="ns")
         side.grid_propagate(False)
         side.columnconfigure(0, weight=1)
         ttk.Label(side, text="業務データ処理ツール", style="SideTitle.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(side, text="CSVの整形・検証・集計", style="SideMuted.TLabel", wraplength=200).grid(row=1, column=0, sticky="w", pady=(2, 0))
+        ttk.Label(side, text="CSV の点検・照合・集計", style="SideMuted.TLabel", wraplength=200).grid(row=1, column=0, sticky="w", pady=(4, 0))
         tk_sep = tk.Frame(side, height=1, background=theme.BORDER)
-        tk_sep.grid(row=2, column=0, sticky="ew", pady=18)
+        tk_sep.grid(row=2, column=0, sticky="ew", pady=16)
         theme.on_change(lambda: tk_sep.configure(background=theme.BORDER))
-        for i, (name, label, icon) in enumerate(PAGES):
-            btn = NavButton(side, label, command=lambda n=name: self.show_page(n), icon=icon)
-            btn.grid(row=3 + i, column=0, sticky="ew", pady=4)
+        for i, (name, label) in enumerate(PAGES):
+            btn = NavButton(side, label, command=lambda n=name: self.show_page(n))
+            btn.grid(row=3 + i, column=0, sticky="ew", pady=2)
             self.nav[name] = btn
         side.rowconfigure(3 + len(PAGES), weight=1)
         bottom = 4 + len(PAGES)
         ttk.Label(side, text="表示モード", style="SideMuted.TLabel").grid(row=bottom, column=0, sticky="w", pady=(0, 4))
-        self.mode_button = NavButton(side, "", command=self.toggle_mode, icon="")
+        self.mode_button = NavButton(side, "", command=self.toggle_mode)
         self.mode_button.grid(row=bottom + 1, column=0, sticky="ew")
         self._update_mode_button()
-        ttk.Label(side, text=f"v{__version__}", style="SideMuted.TLabel").grid(row=bottom + 2, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(side, text=f"v{__version__}", style="SideMuted.TLabel").grid(row=bottom + 2, column=0, sticky="w", pady=(12, 0))
 
     def _section(self, parent, text: str, row: int, note_var: tk.StringVar | None = None) -> None:
         head = ttk.Frame(parent)
-        head.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(6, 10))
+        head.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(8, 12))
         ttk.Label(head, text=text, style="Section.TLabel").pack(side="left")
         if note_var is not None:
-            ttk.Label(head, textvariable=note_var, style="Muted.TLabel").pack(side="left", padx=14)
+            ttk.Label(head, textvariable=note_var, style="Muted.TLabel").pack(side="left", padx=16)
 
     def _build_dashboard(self, page: ttk.Frame) -> None:
         scroll = ScrollableFrame(page)
@@ -172,29 +186,28 @@ class App(ttk.Frame):
         body.columnconfigure(1, weight=2, uniform="dash")
 
         self.dash_note = tk.StringVar()
-        self._section(body, "■ 処理結果のまとめ", 0, self.dash_note)
+        self._section(body, "処理結果のまとめ", 0, self.dash_note)
         kpi = ttk.Frame(body)
         kpi.grid(row=1, column=0, columnspan=2, sticky="ew")
-        self.kpi_cards: dict[str, GradientCard] = {}
-        for i, (key, colors) in enumerate((("rows", theme.CARD_BLUE), ("ok", theme.CARD_GREEN),
-                                           ("error", theme.CARD_RED), ("dup", theme.CARD_ORANGE))):
+        self.kpi_cards: dict[str, StatCard] = {}
+        for i, key in enumerate(("rows", "ok", "error", "dup")):
             kpi.columnconfigure(i, weight=1, uniform="kpi")
-            card = GradientCard(kpi, colors, height=112)
-            card.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 8, 0))
+            card = StatCard(kpi, height=112)
+            card.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 12, 0))
             self.kpi_cards[key] = card
 
         self.best_note = tk.StringVar()
         head = ttk.Frame(body)
-        head.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(26, 10))
-        ttk.Label(head, text="▲▼ いちばん多い・少ない項目", style="Section.TLabel").pack(side="left")
+        head.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(32, 12))
+        ttk.Label(head, text="いちばん多い項目と少ない項目", style="Section.TLabel").pack(side="left")
         self.dash_agg = tk.StringVar()
         self.dash_metric = tk.StringVar()
         self.dash_metric_combo = ttk.Combobox(head, textvariable=self.dash_metric, state="readonly", width=16)
         self.dash_metric_combo.pack(side="right")
-        ttk.Label(head, text="比べる値", style="Muted.TLabel").pack(side="right", padx=(12, 6))
+        ttk.Label(head, text="比べる値", style="Muted.TLabel").pack(side="right", padx=(12, 8))
         self.dash_agg_combo = ttk.Combobox(head, textvariable=self.dash_agg, state="readonly", width=16)
         self.dash_agg_combo.pack(side="right")
-        ttk.Label(head, text="集計", style="Muted.TLabel").pack(side="right", padx=(0, 6))
+        ttk.Label(head, text="集計", style="Muted.TLabel").pack(side="right", padx=(0, 8))
         self.dash_agg_combo.bind("<<ComboboxSelected>>", lambda e: self._on_dash_agg())
         self.dash_metric_combo.bind("<<ComboboxSelected>>", lambda e: self._draw_dash_aggregate())
 
@@ -202,21 +215,21 @@ class App(ttk.Frame):
         hl.grid(row=3, column=0, columnspan=2, sticky="ew")
         hl.columnconfigure(0, weight=1, uniform="hl")
         hl.columnconfigure(1, weight=1, uniform="hl")
-        self.best_card = GradientCard(hl, theme.CARD_BLUE, height=168)
-        self.best_card.grid(row=0, column=0, sticky="ew", padx=(0, 8))
-        self.worst_card = GradientCard(hl, theme.CARD_PINK, height=168)
-        self.worst_card.grid(row=0, column=1, sticky="ew", padx=(8, 0))
+        self.best_card = StatCard(hl, height=168)
+        self.best_card.grid(row=0, column=0, sticky="ew", padx=(0, 6))
+        self.worst_card = StatCard(hl, height=168)
+        self.worst_card.grid(row=0, column=1, sticky="ew", padx=(6, 0))
 
         line = tk.Frame(body, height=1, background=theme.BORDER)
-        line.grid(row=4, column=0, columnspan=2, sticky="ew", pady=22)
+        line.grid(row=4, column=0, columnspan=2, sticky="ew", pady=32)
         theme.on_change(lambda: line.configure(background=theme.BORDER))
 
         self.agg_chart = BarChart(body, height=360)
-        self.agg_chart.grid(row=5, column=0, sticky="nsew", padx=(0, 18))
+        self.agg_chart.grid(row=5, column=0, sticky="nsew", padx=(0, 20))
         self.rule_chart = HBarChart(body, height=360)
         self.rule_chart.grid(row=5, column=1, sticky="nsew")
         self.rec_chart = HBarChart(body, height=250)
-        self.rec_chart.grid(row=6, column=0, sticky="nsew", padx=(0, 18), pady=(24, 8))
+        self.rec_chart.grid(row=6, column=0, sticky="nsew", padx=(0, 20), pady=(24, 8))
         self.col_chart = HBarChart(body, height=250)
         self.col_chart.grid(row=6, column=1, sticky="nsew", pady=(24, 8))
 
@@ -328,7 +341,8 @@ class App(ttk.Frame):
         self.pages[name].tkraise()
         for key, btn in self.nav.items():
             btn.set_active(key == name)
-        self.page_title.set(next(label for key, label, _ in PAGES if key == name))
+        self.page_title.set(next(label for key, label in PAGES if key == name))
+        self.page_desc.set(PAGE_DESC.get(name, ""))
 
     def toggle_mode(self) -> None:
         theme.set_mode(theme.LIGHT if theme.mode == theme.DARK else theme.DARK)
@@ -339,9 +353,9 @@ class App(ttk.Frame):
 
     def _update_mode_button(self) -> None:
         if theme.mode == theme.DARK:
-            self.mode_button.configure(text="☀   ライトモードにする")
+            self.mode_button.configure(text="ライトモードにする")
         else:
-            self.mode_button.configure(text="☾   ダークモードにする")
+            self.mode_button.configure(text="ダークモードにする")
 
     # ------------------------------------------------------------ ファイル選択
 
@@ -522,10 +536,10 @@ class App(ttk.Frame):
     def show_dashboard(self) -> None:
         r = self.result
         if r is None:
-            self.dash_note.set("まだ処理していません")
+            self.dash_note.set("まだ処理していません。「ファイルと実行」で CSV を選び、右上の「処理を実行」を押してください。")
             for key, caption in (("rows", "データ行数"), ("ok", "正常な行"), ("error", "エラーのある行"), ("dup", "重複")):
                 self.kpi_cards[key].set(caption=caption, title=DASH, subtitle="実行後に表示します")
-            for card, caption in ((self.best_card, "▲ いちばん多い"), (self.worst_card, "▼ いちばん少ない")):
+            for card, caption in ((self.best_card, "いちばん多い"), (self.worst_card, "いちばん少ない")):
                 card.set(caption=caption, title=DASH, subtitle="設定ファイルの集計から選びます")
             waiting = "処理を実行すると、ここにグラフが出ます。"
             self.agg_chart.set("集計グラフ", [], empty=waiting)
@@ -542,7 +556,8 @@ class App(ttk.Frame):
         self.kpi_cards["ok"].set(caption="正常な行", title=f"{s['正常な行数']:,}",
                                  subtitle=f"全体の {s['正常な行数'] / total:.0%}")
         self.kpi_cards["error"].set(caption="エラーのある行", title=f"{s['エラーのある行数']:,}",
-                                    subtitle=f"エラー {s['エラー件数']:,} 件・注意 {s['注意件数']:,} 件")
+                                    subtitle=f"エラー {s['エラー件数']:,} 件・注意 {s['注意件数']:,} 件",
+                                    tone="danger" if s["エラーのある行数"] else None)
         self.kpi_cards["dup"].set(caption="重複（2件目以降）", title=f"{s['重複（2件目以降）']:,}",
                                   subtitle=f"整形で直した値 {s['整形で直した値']:,} 件")
 
@@ -560,15 +575,13 @@ class App(ttk.Frame):
             self.col_chart.set("列ごとのエラー件数", [], empty="エラー・注意はありませんでした。")
         else:
             by_rule = issues.groupby("チェック").size().sort_values(ascending=False)
-            self.rule_chart.set("チェック別のエラー件数", list(by_rule.items()), reverse=True)
+            self.rule_chart.set("チェック別のエラー件数", list(by_rule.items()))
             cols = issues.assign(列=issues["列"].replace("", "（行全体）")).groupby("列").size().sort_values(ascending=False)
-            self.col_chart.set("列ごとのエラー件数", list(cols.head(6).items()), reverse=True)
+            self.col_chart.set("列ごとのエラー件数", list(cols.head(6).items()))
 
         if r.reconcile:
             labels = list(r.reconcile.counts)
-            colors = {label: theme.SCALE[2] for label in labels}
-            colors[MATCH] = theme.SCALE[4]
-            colors[MISMATCH] = theme.SCALE[0]
+            colors = {MISMATCH: theme.DANGER}  # 直す必要がある「不一致」だけ目立たせる
             title = f"照合の結果（{r.reconcile.left_label} × {r.reconcile.right_label}）"
             self.rec_chart.set(title, list(r.reconcile.counts.items()), fixed_colors=colors)
         else:
@@ -604,8 +617,8 @@ class App(ttk.Frame):
         df = self.result.aggregates.get(name) if self.result else None
         if df is None or not metric or metric not in df.columns:
             self.agg_chart.set("集計グラフ", [], empty="設定ファイルに集計（aggregations）がありません。")
-            self.best_card.set(caption="▲ いちばん多い", title=DASH, subtitle="集計がありません")
-            self.worst_card.set(caption="▼ いちばん少ない", title=DASH, subtitle="集計がありません")
+            self.best_card.set(caption="いちばん多い", title=DASH, subtitle="集計がありません")
+            self.worst_card.set(caption="いちばん少ない", title=DASH, subtitle="集計がありません")
             return
         n_group = max(1, self._group_count(name))
         group_cols = list(df.columns[:n_group])
@@ -617,15 +630,15 @@ class App(ttk.Frame):
         data = [(label_of(row), float(row[metric])) for _, row in rows.iterrows()]
         self.agg_chart.set(f"{name}（{metric}）", data, y_label=metric)
         if rows.empty:
-            self.best_card.set(caption="▲ いちばん多い", title=DASH, subtitle="集計する行がありません")
-            self.worst_card.set(caption="▼ いちばん少ない", title=DASH, subtitle="集計する行がありません")
+            self.best_card.set(caption="いちばん多い", title=DASH, subtitle="集計する行がありません")
+            self.worst_card.set(caption="いちばん少ない", title=DASH, subtitle="集計する行がありません")
             return
         values = pd.to_numeric(rows[metric])
         best, worst = rows.loc[values.idxmax()], rows.loc[values.idxmin()]
-        for card, row, caption, highlight in ((self.best_card, best, f"▲ {metric}がいちばん多い", "#9ff5c0"),
-                                              (self.worst_card, worst, f"▼ {metric}がいちばん少ない", "#ffe066")):
+        for card, row, caption in ((self.best_card, best, f"{metric}がいちばん多い"),
+                                   (self.worst_card, worst, f"{metric}がいちばん少ない")):
             title = " ".join(str(row[c]) for c in group_cols)
-            metrics = [(c, _fmt_cell(row[c]), highlight if c == metric else None) for c in metric_cols[:4]]
+            metrics = [(c, _fmt_cell(row[c]), c == metric) for c in metric_cols[:4]]
             card.set(caption=caption, title=title, metrics=metrics)
 
     # ------------------------------------------------------------ 表
